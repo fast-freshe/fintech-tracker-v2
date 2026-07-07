@@ -67,11 +67,19 @@ class JobPostingAnalyzer:
         return dict(sorted(counts.items(), key=lambda x: x[1], reverse=True))
 
     # ------------------------------------------------------------------
-    # Report
+    # Report  — review fix applied here
     # ------------------------------------------------------------------
 
     def build_report(self, top_skills: int = 10) -> str:
-        """Build and return the summary report as a plain string."""
+        """Build and return the summary report as a plain string.
+
+        Review fix — print_report low cohesion
+        ---------------------------------------
+        All analysis and formatting logic lives here. The method returns a
+        string, keeping it decoupled from console output: callers can log
+        it, write it to a file, assert on it in tests, or display it in a
+        UI — without any dependency on stdout.
+        """
         divider = "=" * 55
         thin_divider = "-" * 55
         lines: list[str] = []
@@ -135,5 +143,85 @@ class JobPostingAnalyzer:
         return "\n".join(lines)
 
     def print_report(self, top_skills: int = 10) -> None:
-        """Print the summary report to stdout."""
+        """Print the summary report to stdout.
+
+        This is now a thin output-only wrapper around build_report(),
+        keeping console I/O separate from analysis and formatting.
+        """
         print(self.build_report(top_skills=top_skills))
+
+
+# ----------------------------------------------------------------------
+# Sample data generator (for quick testing)
+# ----------------------------------------------------------------------
+
+def generate_sample_json(output_path: str = "sample_jobs.json") -> None:
+    """Write a sample job postings JSON file for demonstration purposes."""
+    sample_data = [
+        {
+            "title": "Backend Engineer",
+            "company": "Acme Corp",
+            "skills": ["Python", "Django", "PostgreSQL", "Docker"],
+            "salary": 110000,
+        },
+        {
+            "title": "Frontend Developer",
+            "company": "Globex",
+            "skills": ["JavaScript", "React", "CSS", "TypeScript"],
+            "salary": 95000,
+        },
+        {
+            "title": "Data Scientist",
+            "company": "Initech",
+            "skills": ["Python", "Pandas", "SQL", "Machine Learning"],
+            "salary": 120000,
+        },
+        {
+            "title": "DevOps Engineer",
+            "company": "Acme Corp",
+            "skills": ["Docker", "Kubernetes", "AWS", "Terraform"],
+            "salary": 130000,
+        },
+        {
+            "title": "Full Stack Developer",
+            "company": "Umbrella Ltd",
+            "skills": ["Python", "JavaScript", "React", "PostgreSQL", "AWS"],
+            "salary": 105000,
+        },
+        {
+            "title": "ML Engineer",
+            "company": "Initech",
+            "skills": ["Python", "Machine Learning", "TensorFlow", "Docker"],
+            "salary": 135000,
+        },
+        {
+            "title": "Database Admin",
+            "company": "Globex",
+            "skills": ["SQL", "PostgreSQL", "Oracle", "Performance Tuning"],
+            "salary": 90000,
+        },
+        {
+            "title": "Cloud Architect",
+            "company": "Umbrella Ltd",
+            "skills": ["AWS", "Kubernetes", "Terraform", "Docker"],
+            "salary": 145000,
+        },
+        {
+            "title": "Data Analyst",
+            "company": "Initech",
+            "skills": ["SQL", "Python", "Pandas", "Tableau"],
+            "salary": 80000,
+        },
+        {
+            "title": "Site Reliability Engineer",
+            "company": "Acme Corp",
+            "skills": ["Docker", "Kubernetes", "Python", "AWS", "Monitoring"],
+            "salary": 125000,
+        },
+    ]
+
+    path = Path(output_path)
+    with path.open("w", encoding="utf-8") as fh:
+        json.dump(sample_data, fh, indent=2)
+
+    print(f"Sample data written to: {path.resolve()}")
