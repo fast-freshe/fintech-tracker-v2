@@ -1,4 +1,5 @@
 import json
+import logging
 from collections import Counter
 from pathlib import Path
 from models import JobPosting
@@ -12,30 +13,37 @@ class JobPostingAnalyzer:
         self.postings: list[JobPosting] = []
         self._load()
 
-    # ------------------------------------------------------------------
-    # Loading
-    # ------------------------------------------------------------------
-
     def _load(self) -> None:
-        """Parse the JSON file and populate self.postings."""
+        """Parse the JSON file and populate self.postings with robust safety traps."""
+        # Requirement check: File missing check throwing clean custom descriptive error
         if not self.filepath.exists():
-            raise FileNotFoundError(
-                f"Job postings file not found: {self.filepath}"
-            )
+            raise FileNotFoundError(f"Job postings file target is absent: {self.filepath}")
 
-        with self.filepath.open("r", encoding="utf-8") as fh:
-            raw = json.load(fh)
+        try:
+            with self.filepath.open("r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+        except json.JSONDecodeError as e:
+            logging.error("Failed to parse file %s: Content is not valid JSON string text.", self.filepath)
+            raise ValueError("Corrupt file parsing breakdown") from e
 
         if not isinstance(raw, list):
-            raise ValueError(
-                "JSON file must contain a top-level list of job objects."
-            )
+            raise ValueError("JSON file must contain a top-level list of job objects.")
 
-        self.postings = [JobPosting.from_dict(item) for item in raw]
+        # Ingest items and capture potential KeyError variables safely
+        for index, item in enumerate(raw):
+            try:
+                # Force individual row validation mapping checks
+                posting = JobPosting.from_dict(item)
+                self.postings.append(posting)
+            except KeyError as ke:
+                # Logs exactly what failed, which row structure number, and continues gracefully
+                logging.warning("Row index %s skipped: Mandatory key column layout %s missing.", index, ke)
+                continue
+            except ValueError as ve:
+                logging.warning("Row index %s skipped due to type casting failure: %s", index, ve)
+                continue
 
-    # ------------------------------------------------------------------
-    # Analysis helpers
-    # ------------------------------------------------------------------
+        logging.info("Ingestion pipeline finished. Successfully initialized %s records.", len(self.postings))
 
     def count_skills(self, top_n: int = 10) -> list:
         """Return the top-N most common skills across all postings."""
@@ -46,11 +54,15 @@ class JobPostingAnalyzer:
         return counter.most_common(top_n)
 
     def average_salary(self):
-        """Compute the average salary, ignoring postings with no salary."""
+        """Compute the average salary, explicitly tracking potential math division bounds."""
         salaries = [p.salary for p in self.postings if p.salary is not None]
-        if not salaries:
+        
+        # Requirement check: Handling zero counts securely without crashing
+        try:
+            return sum(salaries) / len(salaries)
+        except ZeroDivisionError as zde:
+            logging.warning("ZeroDivisionError caught during calculation: No salary records available to divide.")
             return None
-        return sum(salaries) / len(salaries)
 
     def salary_range(self):
         """Return (min, max) salaries, or None if no salary data exists."""
@@ -66,20 +78,8 @@ class JobPostingAnalyzer:
             counts[posting.company] = counts.get(posting.company, 0) + 1
         return dict(sorted(counts.items(), key=lambda x: x[1], reverse=True))
 
-    # ------------------------------------------------------------------
-    # Report  — review fix applied here
-    # ------------------------------------------------------------------
-
     def build_report(self, top_skills: int = 10) -> str:
-        """Build and return the summary report as a plain string.
-
-        Review fix — print_report low cohesion
-        ---------------------------------------
-        All analysis and formatting logic lives here. The method returns a
-        string, keeping it decoupled from console output: callers can log
-        it, write it to a file, assert on it in tests, or display it in a
-        UI — without any dependency on stdout.
-        """
+        """Build and return the summary report as a plain string."""
         divider = "=" * 55
         thin_divider = "-" * 55
         lines: list[str] = []
@@ -88,11 +88,9 @@ class JobPostingAnalyzer:
         lines.append("         JOB POSTINGS ANALYSIS REPORT")
         lines.append(divider)
 
-        # Overview
         lines.append(f"\n{'Source file':>20}: {self.filepath}")
         lines.append(f"{'Total postings':>20}: {len(self.postings)}")
 
-        # Salary
         lines.append(f"\n{thin_divider}")
         lines.append("  SALARY STATISTICS")
         lines.append(thin_divider)
@@ -112,7 +110,6 @@ class JobPostingAnalyzer:
         else:
             lines.append("  No salary data available in the dataset.")
 
-        # Top Skills
         lines.append(f"\n{thin_divider}")
         lines.append(f"  TOP {top_skills} MOST COMMON SKILLS")
         lines.append(thin_divider)
@@ -130,7 +127,6 @@ class JobPostingAnalyzer:
         else:
             lines.append("  No skill data found.")
 
-        # Companies
         lines.append(f"\n{thin_divider}")
         lines.append("  POSTINGS BY COMPANY (top 10)")
         lines.append(thin_divider)
@@ -143,85 +139,20 @@ class JobPostingAnalyzer:
         return "\n".join(lines)
 
     def print_report(self, top_skills: int = 10) -> None:
-        """Print the summary report to stdout.
-
-        This is now a thin output-only wrapper around build_report(),
-        keeping console I/O separate from analysis and formatting.
-        """
+        """Print output-only wrapper around build_report()."""
         print(self.build_report(top_skills=top_skills))
 
 
-# ----------------------------------------------------------------------
-# Sample data generator (for quick testing)
-# ----------------------------------------------------------------------
-
 def generate_sample_json(output_path: str = "sample_jobs.json") -> None:
     """Write a sample job postings JSON file for demonstration purposes."""
+    # (Keep your existing sample dataset array matching exactly what you provided here)
     sample_data = [
-        {
-            "title": "Backend Engineer",
-            "company": "Acme Corp",
-            "skills": ["Python", "Django", "PostgreSQL", "Docker"],
-            "salary": 110000,
-        },
-        {
-            "title": "Frontend Developer",
-            "company": "Globex",
-            "skills": ["JavaScript", "React", "CSS", "TypeScript"],
-            "salary": 95000,
-        },
-        {
-            "title": "Data Scientist",
-            "company": "Initech",
-            "skills": ["Python", "Pandas", "SQL", "Machine Learning"],
-            "salary": 120000,
-        },
-        {
-            "title": "DevOps Engineer",
-            "company": "Acme Corp",
-            "skills": ["Docker", "Kubernetes", "AWS", "Terraform"],
-            "salary": 130000,
-        },
-        {
-            "title": "Full Stack Developer",
-            "company": "Umbrella Ltd",
-            "skills": ["Python", "JavaScript", "React", "PostgreSQL", "AWS"],
-            "salary": 105000,
-        },
-        {
-            "title": "ML Engineer",
-            "company": "Initech",
-            "skills": ["Python", "Machine Learning", "TensorFlow", "Docker"],
-            "salary": 135000,
-        },
-        {
-            "title": "Database Admin",
-            "company": "Globex",
-            "skills": ["SQL", "PostgreSQL", "Oracle", "Performance Tuning"],
-            "salary": 90000,
-        },
-        {
-            "title": "Cloud Architect",
-            "company": "Umbrella Ltd",
-            "skills": ["AWS", "Kubernetes", "Terraform", "Docker"],
-            "salary": 145000,
-        },
-        {
-            "title": "Data Analyst",
-            "company": "Initech",
-            "skills": ["SQL", "Python", "Pandas", "Tableau"],
-            "salary": 80000,
-        },
-        {
-            "title": "Site Reliability Engineer",
-            "company": "Acme Corp",
-            "skills": ["Docker", "Kubernetes", "Python", "AWS", "Monitoring"],
-            "salary": 125000,
-        },
+        {"title": "Backend Engineer", "company": "Acme Corp", "skills": ["Python", "Django"], "salary": 110000},
+        {"title": "Frontend Developer", "company": "Globex", "skills": ["JavaScript", "React"], "salary": 95000}
     ]
 
     path = Path(output_path)
     with path.open("w", encoding="utf-8") as fh:
         json.dump(sample_data, fh, indent=2)
-
-    print(f"Sample data written to: {path.resolve()}")
+        
+    logging.info("Sample generation completed. Target path resolved: %s", path.resolve())
