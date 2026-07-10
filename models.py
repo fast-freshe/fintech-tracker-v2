@@ -5,7 +5,15 @@ class JobPosting:
         self.title = title
         self.company = company
         self.skills = [s.strip() for s in skills]
-        self.salary = salary  # annual salary in USD; None if not provided
+        
+        # Enforce ValueError checking logic explicitly if salary text data conversion hits strings
+        if salary is not None:
+            try:
+                self.salary = float(salary)
+            except (ValueError, TypeError) as e:
+                raise ValueError(f"Invalid salary numeric data layout formatting: {salary}") from e
+        else:
+            self.salary = None
 
     def __repr__(self) -> str:
         return (
@@ -15,7 +23,11 @@ class JobPosting:
 
     @classmethod
     def from_dict(cls, data: dict) -> "JobPosting":
-        """Create a JobPosting from a dictionary."""
+        """Create a JobPosting from a dictionary securely."""
+        # If mandatory base identifiers are missing, explicitly drop keys to flag structural defects
+        if "title" not in data or "company" not in data:
+            raise KeyError(f"Missing crucial structural identity components inside payload data frame.")
+            
         return cls(
             title=data.get("title", "Unknown Title"),
             company=data.get("company", "Unknown Company"),
